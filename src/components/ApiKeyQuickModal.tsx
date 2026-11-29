@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { ApiKeys } from "../types";
 import { safeFetchJson } from "../lib/apiHelper";
+import FreeAiConnect from "./FreeAiConnect";
 
 interface ApiKeyQuickModalProps {
   isOpen: boolean;
@@ -188,6 +189,7 @@ export default function ApiKeyQuickModal({
 
         {/* BODY */}
         <div className="p-5 space-y-5 overflow-y-auto">
+          <FreeAiConnect themeMode={themeMode} />
           {/* STATUT ACTUEL & SOLUTION DE SECOURS IMMÉDIATE */}
           <div
             className={`p-4 rounded-xl border flex items-start gap-3.5 ${

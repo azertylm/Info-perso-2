@@ -16,6 +16,8 @@
  * Node (bun run dev / start), rien ne change.
  */
 
+import { appelerOpenRouterGratuit, lireCleOpenRouter, terminerConnexionOpenRouter } from './openrouter';
+
 const STATIQUE = (import.meta as any).env?.VITE_ALPHABETTE_STATIC === '1';
 const BASE = new URL('.', document.baseURI).pathname; // ex. « / » ou « /apps/infosperso/ »
 const fetchNatif = window.fetch.bind(window);
@@ -44,12 +46,13 @@ const FOURNISSEURS: Record<string, { url: string; modele: string }> = {
 
 const SANS_CLE =
   "Cette version d'Info Perso fonctionne sans serveur : l'IA utilise votre propre clé API. " +
-  'Ajoutez une clé (Mistral, Gemini, OpenAI, Anthropic, DeepSeek ou Grok) dans le Trousseau de clés API.';
+  "Activez l'IA gratuite (3 clics) dans le Trousseau de clés API, ou ajoutez votre clé Gemini, Claude, Mistral, OpenAI, DeepSeek ou Grok.";
 
 type Message = { role: string; content: string };
 
 /** Appelle directement le fournisseur avec la clé de l'utilisateur ; renvoie le texte. */
 async function appelerFournisseur(provider: string, cle: string, messages: Message[], model?: string, maxTokens?: number): Promise<string> {
+  if (provider === 'openrouter') return appelerOpenRouterGratuit(fetchNatif, cle, messages, maxTokens);
   if (provider === 'gemini') {
     const modele = model && /gemini/.test(model) ? model : 'gemini-3.5-flash-lite';
     const systeme = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
@@ -113,15 +116,17 @@ async function appelerFournisseur(provider: string, cle: string, messages: Messa
 
 /** Remplace /api/chat/proxy et /api/chat/test-key. */
 async function chatDirect(corps: any, testSeulement = false): Promise<Response> {
-  const provider = String(corps?.provider || 'mistral');
-  const cle = String(corps?.apiKey || '').trim();
+  let provider = String(corps?.provider || 'mistral');
+  let cle = String(corps?.apiKey || '').trim();
+  // Sans clé du fournisseur choisi : IA gratuite OpenRouter si elle est activée.
+  if (!cle && lireCleOpenRouter()) { provider = 'openrouter'; cle = lireCleOpenRouter(); }
   if (!cle) return json({ success: false, error: SANS_CLE, message: SANS_CLE }, 400);
   const messages: Message[] = testSeulement
     ? [{ role: 'user', content: 'Réponds uniquement : OK' }]
     : corps?.messages;
   if (!Array.isArray(messages)) return json({ error: "Paramètres 'provider' et 'messages' requis." }, 400);
   try {
-    const content = await appelerFournisseur(provider, cle, messages, corps?.model, testSeulement ? 5 : undefined);
+    const content = await appelerFournisseur(provider, cle, messages, provider === 'openrouter' ? undefined : corps?.model, testSeulement ? 5 : undefined);
     return json({ success: true, valid: true, content, usage: { promptTokens: 0, completionTokens: 0 } });
   } catch (err: any) {
     return json({ success: false, valid: false, error: err?.message || "Erreur de connexion à l'API du fournisseur" }, 500);
@@ -130,7 +135,9 @@ async function chatDirect(corps: any, testSeulement = false): Promise<Response> 
 
 /** Remplace /api/ai/ask (moteur souverain) : Mistral avec la clé de l'utilisateur. */
 async function askDirect(corps: any): Promise<Response> {
-  const cle = String(corps?.apiKeyOverride || '').trim();
+  let cle = String(corps?.apiKeyOverride || '').trim();
+  let fournisseur = 'mistral';
+  if (!cle && lireCleOpenRouter()) { fournisseur = 'openrouter'; cle = lireCleOpenRouter(); }
   if (!cle) return json({ error: SANS_CLE }, 400);
   const messages: Message[] =
     Array.isArray(corps?.messages) && corps.messages.length
@@ -141,12 +148,12 @@ async function askDirect(corps: any): Promise<Response> {
         ];
   const debut = performance.now();
   try {
-    const content = await appelerFournisseur('mistral', cle, messages, undefined, corps?.maxTokens);
+    const content = await appelerFournisseur(fournisseur, cle, messages, undefined, corps?.maxTokens);
     const latencyMs = Math.round(performance.now() - debut);
     return json({
       content,
       providerUsed: 'mistral_cloud',
-      modelUsed: 'mistral-large-latest',
+      modelUsed: fournisseur === 'openrouter' ? 'openrouter/free' : 'mistral-large-latest',
       latencyMs,
       isSovereign: true,
       sovereigntyTier: 'Cloud Européen (Mistral)',
@@ -211,5 +218,12 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return fetchNatif(input, init);
 };
+
+// Retour de la connexion OpenRouter (?code=…) : récupère la clé avant le démarrage de l'interface.
+if (STATIQUE) {
+  void terminerConnexionOpenRouter().then((r) => {
+    if (r) window.dispatchEvent(new CustomEvent('infoperso-openrouter-retour', { detail: r }));
+  });
+}
 
 export const MODE_STATIQUE = STATIQUE;

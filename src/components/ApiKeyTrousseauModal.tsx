@@ -17,6 +17,7 @@ import {
 import { ApiKeys, Provider } from "../types";
 import { safeFetchJson } from "../lib/apiHelper";
 
+import FreeAiConnect from "./FreeAiConnect";
 interface ApiKeyTrousseauModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -238,6 +239,8 @@ export default function ApiKeyTrousseauModal({
             <X className="w-5 h-5 stroke-[2.5]" />
           </button>
         </div>
+
+        <div className="px-4 sm:px-6 pt-4 shrink-0"><FreeAiConnect themeMode={isDark ? "dark" : "light"} /></div>
 
         {/* Notice of At-Cost Billing */}
         <div className="px-4 sm:px-6 pt-4 shrink-0">
