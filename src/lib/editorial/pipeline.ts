@@ -119,7 +119,7 @@ const INTERFACE = /(retranscription|cliquez|vidéo ci-dessus|abonnez|newsletter|
 const BRUIT = /^(?:lire aussi|à lire aussi|voir aussi|partager|publicit|abonnez|cookies|tous droits)/i;
 
 function score(phrase: string, titre: string): number {
-  if (phrase.length < 45 || phrase.length > 320 || BRUIT.test(phrase) || INTERFACE.test(phrase)) return -99;
+  if (phrase.length < 45 || phrase.length > 420 || BRUIT.test(phrase) || INTERFACE.test(phrase)) return -99;
   if (/\?\s*$/.test(phrase)) return -4; // question d'intervieweur : jamais en ouverture
   let s = 0;
   if (/\d/.test(phrase)) s += 2;
@@ -137,7 +137,8 @@ function score(phrase: string, titre: string): number {
 export function articleExtractif(article: ArticleSource, longueur: Longueur, memoire: EditionMemory = []): ArticleRedige {
   const texte = article.fullText || "";
   const budget = longueur === "express" ? 175 : 370;
-  const toutes = texte.split(/\n{2,}/).flatMap((par) => phrases(par));
+  const etiquette = /^[A-ZÉÈ][\p{L}'-]+(?:\s[A-ZÉÈ][\p{L}'-]+){0,2}\s:\s+/u; // « Corinne Jolly : » (retranscription d'interview)
+  const toutes = texte.split(/\n{2,}/).flatMap((par) => phrases(par)).map((ph) => ph.replace(etiquette, ""));
   const dejaOuvertures = new Set(memoire.map((m) => m.ouverture.toLowerCase()));
 
   const notees = toutes.map((ph, i) => ({ ph, i, s: score(ph, article.title) - (i > 10 ? 0.5 : 0) }));
