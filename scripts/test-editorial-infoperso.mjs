@@ -58,7 +58,7 @@ for (const { rubrique, flux } of RUBRIQUES) {
   for (const f of flux) {
     for (const it of (await lireFlux(f)).slice(0, 14)) {
       const r = await extraireArticle(it.link);
-      if (r.texte.length >= MIN_CHARS_UTILES) { choisi = { rubrique, ...it, fullText: r.texte, source: new URL(it.link).hostname }; break; }
+      if (r.texte.length >= 1000) { choisi = { rubrique, ...it, fullText: r.texte, source: new URL(it.link).hostname }; break; }
     }
     if (choisi) break;
   }
