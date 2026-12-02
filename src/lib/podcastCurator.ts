@@ -1,5 +1,9 @@
 import { NewsArticle } from "../types";
 import { purgeFillerWords, injectSpeechProsody } from "./phoneticNormalizer";
+import { aTexteComplet, articleExtractif, lireCache, souvenir, type EditionMemory } from "./editorial";
+
+/** Mémoire d'édition de la revue en cours : chaque chapitre évite sujets et ouvertures déjà utilisés. */
+const memoireRevue: EditionMemory = [];
 
 export type PodcastFormat = "express" | "strategic" | "impact";
 
@@ -278,7 +282,15 @@ export function buildEssentialBrief(
     }
   } else {
     // Cas 2 : Tous les faits et phrases du résumé et contenu
-    const cleanSummary = purgeFillerWords(art.summary || art.content || "");
+    let baseTexte = art.summary || art.content || "";
+    if (aTexteComplet(art as any)) {
+      // Texte intégral : version rédigée déjà en cache (IA), sinon extractif Express sur le corps réel.
+      const cache = lireCache(`${art.id}|express|ia`);
+      const r = cache || articleExtractif(art as any, "express", memoireRevue);
+      baseTexte = r.texte.replace(/\n{2,}/g, " ");
+      memoireRevue.push(souvenir(art.title, r.texte));
+    }
+    const cleanSummary = purgeFillerWords(baseTexte);
     const sentences = cleanSummary
       .split(/(?<=[.!?])\s+/)
       .map((s) => s.trim())
@@ -337,6 +349,7 @@ export function generateFivePodcastChapters(
     return { chapters: [], selectedArticles: [] };
   }
 
+  memoireRevue.length = 0;
   // 1. Classement par affinité utilisateur
   const { ranked, interestReasons } = rankArticlesByUserInterest(articles, excludedIds);
 

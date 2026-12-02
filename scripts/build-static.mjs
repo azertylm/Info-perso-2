@@ -55,7 +55,7 @@ try {
   for (const [route, fichier, repli] of ROUTES) {
     let corps = repli;
     try {
-      const r = await fetch(base + route, { signal: AbortSignal.timeout(60000) });
+      const r = await fetch(base + route, { signal: AbortSignal.timeout(240000) });
       if (r.ok) corps = await r.json();
       else console.warn(`! ${route} → HTTP ${r.status}`);
     } catch (err) {

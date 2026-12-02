@@ -116,6 +116,12 @@ export interface NewsArticle {
   __isDeepEnriched?: boolean;
   rawRssLink?: string;
 
+  // Collecte du fond (texte intégral extrait côté publication, jamais seulement le titre)
+  fullText?: string;
+  mainSource?: { name: string; url?: string; date?: string };
+  contextFacts?: string[];
+  mergedFrom?: Array<{ name: string; url?: string }>;
+
   // Pipeline de traitement éditorial complet (« Trier l'information avant de la subir »)
   source_mention?: string;
   score_bruit?: number;

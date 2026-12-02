@@ -1,3 +1,4 @@
+import { SelecteurLongueur } from "./editorial/ArticleEditorial";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   Sparkles,
@@ -514,6 +515,11 @@ export const SettingsVolet: React.FC<SettingsVoletProps> = ({
               <X className="w-5 h-5 stroke-[2.5]" />
             </button>
           </div>
+        </div>
+
+        {/* Longueur des articles (Express / Approfondi), mémorisée en localStorage */}
+        <div className={`px-5 py-3 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+          <SelecteurLongueur isDark={isDark} />
         </div>
 
         {/* SOLUTION 5: Persistent Active Filters Bar with 1-click Clear and Memorization */}

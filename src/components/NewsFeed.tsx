@@ -71,6 +71,9 @@ import {
 } from "lucide-react";
 import { NewsArticle, ApiKeys, AVAILABLE_MODELS, DiscoveryMode, NaturalRadarProfile, VoiceProfile } from "../types";
 import { motion } from "motion/react";
+import { CreuserVolets, SourceTiroir, useLongueur, useTexteEditorial } from "./editorial/ArticleEditorial";
+import { aTexteComplet, creerAppelIA, texteSynchrone } from "../lib/editorial";
+import { lireCleOpenRouter } from "../lib/openrouter";
 import { getArticleIllustration, getFallbackCategoryIllustration, fetchLiveWikimediaPhoto } from "../lib/photoService";
 import { exportArticleAsPdf } from "../lib/pdfExportService";
 import { safeFetchJson } from "../lib/apiHelper";
@@ -4036,6 +4039,17 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
   const [summaryModelId, setSummaryModelId] = useState("mistral-small-latest");
   const [isSummarizing, setIsSummarizing] = useState(false);
 
+  // Rédaction éditoriale (texte intégral → Journaliste puis Rédacteur en chef) ; sans clé : extractif sur le corps réel.
+  const longueurEditoriale = useLongueur();
+  const modeleEditorial = AVAILABLE_MODELS.find((m) => m.id === summaryModelId) || AVAILABLE_MODELS[0];
+  const cleEditoriale = (apiKeys as any)[modeleEditorial.provider] as string | undefined;
+  const aUneIAEditoriale = Boolean(cleEditoriale) || Boolean(lireCleOpenRouter());
+  const appelIAEditorial = useMemo(
+    () => (aUneIAEditoriale ? creerAppelIA({ provider: modeleEditorial.provider, model: modeleEditorial.id, apiKey: cleEditoriale }) : null),
+    [aUneIAEditoriale, modeleEditorial.provider, modeleEditorial.id, cleEditoriale],
+  );
+  const etatEditorial = useTexteEditorial(selectedArticle as any, longueurEditoriale, appelIAEditorial);
+
   // Calculate metrics
   const personalizedArticlesForMetrics = computePersonalizedArticles();
   const totalArticles = articles.length;
@@ -4488,7 +4502,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
     await articleSpeechManager.play({
       article: {
         ...article,
-        content: formatArticleWithMood(article, editorialMood)
+        content: aTexteComplet(article as any) ? texteSynchrone(article as any, longueurEditoriale) : formatArticleWithMood(article, editorialMood)
       },
       speed: speechRate,
       voiceProfile: activeVoiceProfile,
@@ -7012,11 +7026,15 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                     {/* CORPS DU RÉCIT : LECTURE FLUIDE, HUMAINE ET IMMERSIVE SELON L'HUMEUR CHOISIE */}
                     <div className="pt-1">
                       <div 
+                        data-testid="article-corps"
                         className="font-sans leading-relaxed text-sm sm:text-base space-y-4 transition-all duration-300 relative"
                         style={{ fontSize: `${fontScale * 110}%` }}
                       >
                         {(() => {
-                          const cleanContent = formatArticleWithMood(selectedArticle, editorialMood);
+                          if (aTexteComplet(selectedArticle as any) && (etatEditorial.chargement || !etatEditorial.texte)) {
+                            return <p role="status" aria-live="polite" className="font-semibold">Le journaliste rédige l'article…</p>;
+                          }
+                          const cleanContent = (aTexteComplet(selectedArticle as any) && etatEditorial.texte) || formatArticleWithMood(selectedArticle, editorialMood);
                           if (isBionicReading) {
                             return (
                               <div className="space-y-4">
@@ -7044,10 +7062,17 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                       </div>
                     </div>
 
+                    {aTexteComplet(selectedArticle as any) && etatEditorial.texte && (
+                      <>
+                        <SourceTiroir article={selectedArticle as any} isDark={isDark} />
+                        <CreuserVolets article={selectedArticle as any} texteAffiche={etatEditorial.texte} appelIA={appelIAEditorial} isDark={isDark} />
+                      </>
+                    )}
+
                     {/* ENCART DE FIN DE LECTURE : POINTS CLÉS, REPÈRES CHIFFRÉS & PARTAGE 1-CLIC */}
                     <div className="mt-6 pt-4 border-t border-slate-700/20 space-y-3.5">
                       {/* Points clés rédigés avec humanité */}
-                      {selectedArticle.keyTakeaways && selectedArticle.keyTakeaways.length > 0 && (
+                      {!aTexteComplet(selectedArticle as any) && selectedArticle.keyTakeaways && selectedArticle.keyTakeaways.length > 0 && (
                         <div className={`p-3.5 sm:p-4 rounded-xl border space-y-2 ${
                           isDark ? "bg-indigo-950/20 border-indigo-800/40 text-indigo-100" : "bg-indigo-50/60 border-indigo-200 text-indigo-950 shadow-2xs"
                         }`}>
@@ -7099,7 +7124,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                         <button
                           onClick={() => {
                             const moodCfg = getEditorialMoodConfig(editorialMood);
-                            const fullStory = `${selectedArticle.title} [Humeur : ${moodCfg.label}]\n\n${formatArticleWithMood(selectedArticle, editorialMood)}\n\nSource : ${selectedArticle.source} — InfoPerso`;
+                            const fullStory = `${selectedArticle.title} [Humeur : ${moodCfg.label}]\n\n${(aTexteComplet(selectedArticle as any) && etatEditorial.texte) || formatArticleWithMood(selectedArticle, editorialMood)}\n\nSource : ${selectedArticle.source} — InfoPerso`;
                             navigator.clipboard.writeText(fullStory);
                             onNotify(`📋 Récit complet (${moodCfg.shortLabel}) copié dans le presse-papier en 1 clic !`);
                           }}
@@ -7304,7 +7329,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                 </div>
 
                 {/* SECTION : CREUSER LE SUJET (Analyse & Approfondissement par l'IA - Format compact réduit de 60%) */}
-                <div id="creuser-sujet-section" className={`mt-3.5 p-3 sm:p-4 border rounded-xl space-y-2.5 transition-all ${
+                <div id="creuser-sujet-section" hidden={aTexteComplet(selectedArticle as any)} className={`mt-3.5 p-3 sm:p-4 border rounded-xl space-y-2.5 transition-all ${
                   isSobre ? (isDark ? "bg-zinc-900/80 border-zinc-800 text-zinc-100" : "bg-zinc-50 border-zinc-250 text-zinc-950") :
                   isWarm ? (isDark ? "bg-[#382f2a]/80 border-amber-900/30 text-amber-100 font-serif" : "bg-[#FAF6F0] border-amber-900/20 text-amber-950 font-serif") :
                   isCyber ? (isDark ? "bg-black/80 border-cyan-500/30 text-cyan-400 font-mono shadow-xs" : "bg-teal-50/70 border-teal-200 text-teal-950 font-mono") :

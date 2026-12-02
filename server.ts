@@ -6,6 +6,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import { aiService } from "./server/aiService";
+import { enrichirAvecTexteIntegral } from "./server/fullText";
 import { normalizeFrenchPhonetics, injectSpeechProsody, buildRadioSsml } from "./src/lib/phoneticNormalizer";
 
 dotenv.config();
@@ -2413,12 +2414,35 @@ app.get("/api/rss/live", async (req, res) => {
       sharedArticlesMap.set(String(item.id), item);
     });
 
+    // Collecte du FOND : texte intégral, paywall → source ouverte, dédoublonnage par événement.
+    // Les articles sans corps réel (< 450 caractères utiles) sont écartés : on ne brode jamais sur un titre.
+    let feedFinal = finalFeed;
+    let collecte: any = null;
+    if (req.query.fulltext !== "0") {
+      try {
+        const enrichi = await enrichirAvecTexteIntegral(finalFeed, { max: 36 });
+        collecte = enrichi.stats;
+        if (enrichi.articles.length >= 6) {
+          enrichi.articles.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          enrichi.articles.forEach((item, idx) => {
+            item.featured = idx < 3;
+            sharedArticlesMap.set(String(item.id), item);
+          });
+          feedFinal = enrichi.articles;
+        } else {
+          console.warn("[Collecte] Moins de 6 articles complets : flux RSS brut conservé (sans texte intégral).");
+        }
+      } catch (e: any) {
+        console.warn("[Collecte] Extraction du texte intégral indisponible :", e?.message || e);
+      }
+    }
+
     liveRssCache = {
       timestamp: now,
-      articles: finalFeed
+      articles: feedFinal
     };
 
-    res.json({ success: true, count: finalFeed.length, articles: finalFeed });
+    res.json({ success: true, count: feedFinal.length, collecte, articles: feedFinal });
   } catch (err: any) {
     console.warn("Live RSS Aggregation Notice:", err?.message || err);
     res.status(500).json({ success: false, error: err.message || "Erreur de récupération du direct" });
