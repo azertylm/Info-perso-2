@@ -128,7 +128,7 @@ function score(phrase: string, titre: string): number {
   if (/[«"“]/.test(phrase)) s += 0.5;
   if (phrase.length >= 70 && phrase.length <= 220) s += 1;
   const { ratio, bigrammes } = chevauchementTitre(titre, phrase);
-  if (ratio >= 0.5 || bigrammes >= 1) s -= 3;
+  if (ratio >= 0.75 || bigrammes >= 2) s -= 3; // quasi-copie du titre ; le simple partage de mots est normal dans le corps
   if (trouverCliches(phrase).length) s -= 5;
   return s;
 }
@@ -153,7 +153,7 @@ export function articleExtractif(article: ArticleSource, longueur: Longueur, mem
   if (ouverture) { choisies.set(ouverture.i, ouverture.ph); mots += compterMots(ouverture.ph); }
   for (const n of [...notees].sort((a, b) => b.s - a.s)) {
     if (mots >= budget) break;
-    if (n.s <= 0 || choisies.has(n.i) || faitEchoAuTitre(article.title, n.ph)) continue;
+    if (n.s <= 0 || choisies.has(n.i) || chevauchementTitre(article.title, n.ph).ratio >= 0.75) continue;
     choisies.set(n.i, n.ph);
     mots += compterMots(n.ph);
   }
