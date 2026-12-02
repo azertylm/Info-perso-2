@@ -297,3 +297,6 @@ html[data-ab-barres="cachees"] .ip-masquable {
   .ip-masquable { transition: none; }
 }
 
+
+/* Lecteur d'article ouvert : Octet (le petit rond en bas à gauche) se place juste au-dessus de la barre d'actions, il ne masque plus « Partager ». */
+body:has(.reader-actions-footer) .ab-octet { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }

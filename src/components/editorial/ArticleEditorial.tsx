@@ -79,7 +79,13 @@ export function useTexteEditorial(article: ArticleSource | null, longueur: Longu
       setEtat({ texte: r.texte, mode: "extractif", chargement: false });
       return;
     }
-    setEtat({ texte: null, mode: null, chargement: true });
+    // Affichage immédiat : le texte extractif (instantané, sans IA) s'écrit tout de suite ; la version rédigée par l'IA le remplace dès qu'elle est prête.
+    try {
+      const provisoire = articleExtractif(article, longueur, memoireSession.filter((m) => m.titre !== article.title));
+      setEtat({ texte: provisoire.texte, mode: "extractif", chargement: true });
+    } catch {
+      setEtat({ texte: null, mode: null, chargement: true });
+    }
     (async () => {
       let r: ArticleRedige;
       try {

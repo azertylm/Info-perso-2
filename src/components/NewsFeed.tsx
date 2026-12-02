@@ -7031,7 +7031,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                         style={{ fontSize: `${fontScale * 110}%` }}
                       >
                         {(() => {
-                          if (aTexteComplet(selectedArticle as any) && (etatEditorial.chargement || !etatEditorial.texte)) {
+                          if (aTexteComplet(selectedArticle as any) && !etatEditorial.texte) {
                             return <p role="status" aria-live="polite" className="font-semibold">Le journaliste rédige l'article…</p>;
                           }
                           const cleanContent = (aTexteComplet(selectedArticle as any) && etatEditorial.texte) || formatArticleWithMood(selectedArticle, editorialMood);
