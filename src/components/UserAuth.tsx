@@ -3,6 +3,8 @@ import {
   auth, 
   googleProvider, 
   signInWithPopup, 
+  signInWithRedirect,
+  getRedirectResult,
   signOut, 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -99,6 +101,13 @@ export default function UserAuth({
   }, []);
 
   useEffect(() => {
+    // Retour d'une connexion Google par redirection (repli mobile)
+    getRedirectResult(auth)
+      .then((res) => { if (res?.user) onNotify("Connexion Google réussie."); })
+      .catch((err) => { console.error(err); setError(messageErreurAuth(err)); });
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
     });
@@ -114,6 +123,10 @@ export default function UserAuth({
       if (onClose) onClose();
     } catch (err: any) {
       console.error(err);
+      if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+        // Pop-up bloquée (fréquent sur mobile) : on bascule sur la redirection.
+        try { await signInWithRedirect(auth, googleProvider); return; } catch (e2: any) { err = e2; }
+      }
       const msg = messageErreurAuth(err);
       setError(msg);
       if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
