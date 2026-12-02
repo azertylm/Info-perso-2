@@ -115,10 +115,12 @@ export async function ecrireRevue(p: {
 // ───────────────────────── Mode sans clé : extractif sur le texte intégral ─────────────────────────
 
 const ENTITE = /(?<!^)(?<![.!?]\s)\b[A-ZÉÈÀ][\p{L}'-]{2,}/gu;
+const INTERFACE = /(retranscription|cliquez|vidéo ci-dessus|abonnez|newsletter|appel d['’]offre pour prolonger)/i;
 const BRUIT = /^(?:lire aussi|à lire aussi|voir aussi|partager|publicit|abonnez|cookies|tous droits)/i;
 
 function score(phrase: string, titre: string): number {
-  if (phrase.length < 45 || phrase.length > 320 || BRUIT.test(phrase)) return -99;
+  if (phrase.length < 45 || phrase.length > 320 || BRUIT.test(phrase) || INTERFACE.test(phrase)) return -99;
+  if (/\?\s*$/.test(phrase)) return -4; // question d'intervieweur : jamais en ouverture
   let s = 0;
   if (/\d/.test(phrase)) s += 2;
   if (/\d[\d\s.,]*\s?(?:%|€|euros?|millions?|milliards?|km|ans|jours|mois|heures)/i.test(phrase)) s += 1;

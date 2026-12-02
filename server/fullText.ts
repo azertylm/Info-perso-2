@@ -66,8 +66,14 @@ export function decoderEntites(s: string): string {
 }
 
 function nettoyerTexte(s: string): string {
-  return decoderEntites(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  return decoderEntites(s.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .replace(/([.!?…»])(?=[A-ZÉÈÀÂÊÎÔÛ«])/g, "$1 ") // phrases collées par le HTML
+    .trim();
 }
+
+/** Phrases d'interface ou de service, jamais du fond. */
+const MARQUEURS_INTERFACE = /(retranscription|cliquez (?:sur|ici)|vidéo ci-dessus|regarder (?:la|cette) vidéo|pour (?:voir|regarder|écouter)|écouter (?:cet|ce|l['’])|abonnez-vous|newsletter|connectez-vous|créer un compte|partagez? (?:cet|cette)|télécharger l['’]application|suivez-nous|lire la suite)/i;
 
 const domaineDe = (url: string): string => {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
@@ -117,8 +123,13 @@ export function extraireCorpsHtml(html: string): { texte: string; paywallMarque:
     zone;
   const paragraphes: string[] = [];
   for (const p of bloc.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+    // Lien « À lire aussi » : paragraphe entièrement contenu dans un <a>.
+    if (/^\s*<a\b[^>]*>[\s\S]*<\/a>\s*$/i.test(p[1])) continue;
     const t = nettoyerTexte(p[1]);
     if (t.length < 40) continue;
+    if (MARQUEURS_INTERFACE.test(t)) continue;
+    // Accroche de lien sans ponctuation finale (teaser) : écartée.
+    if (t.length < 160 && !/[.!?…»"”)]$/.test(t)) continue;
     if (BRUIT_LIGNE.some((re) => re.test(t))) continue;
     if (MARQUEURS_PAYWALL.some((re) => re.test(t))) continue;
     if (paragraphes[paragraphes.length - 1] === t) continue;
