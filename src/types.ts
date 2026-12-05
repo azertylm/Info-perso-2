@@ -108,6 +108,8 @@ export interface NewsArticle {
   originalUrl?: string;
   url?: string;
   createdAt?: number;
+  /** La source ne donne pas de date : createdAt ne sert alors qu'au classement, jamais à l'affichage. */
+  dateInconnue?: boolean;
   isNewTop20?: boolean;
   isLatestGeneration?: boolean;
   isCustomGenerated?: boolean;

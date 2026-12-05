@@ -94,6 +94,7 @@ export interface ResultatExtraction {
   paywall: boolean;
   statut: number;
   raison?: string;
+  datePublication?: number;
 }
 
 /** Extrait le corps d'article d'une page HTML : JSON-LD articleBody en priorité, sinon paragraphes de <article>/<main>. */
@@ -143,6 +144,15 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) InfoPerso-LectureComplete/
 const memoExtraction = new Map<string, { t: number; r: ResultatExtraction }>();
 const DUREE_MEMO_MS = 30 * 60 * 1000;
 
+/** Date de publication déclarée par la page elle-même (balise meta ou données structurées). */
+export function extraireDatePublication(html: string): number | undefined {
+  const brut =
+    html.match(/<meta[^>]+property=["']article:published_time["'][^>]+content=["']([^"']+)["']/i)?.[1] ??
+    html.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1];
+  const date = Date.parse(brut || "");
+  return date > 0 && date <= Date.now() + 60000 ? date : undefined;
+}
+
 /** Télécharge et extrait un article (mémorisé 30 min). Ne lève jamais d'exception. */
 export async function extraireArticle(url: string, delaiMs = 7000): Promise<ResultatExtraction> {
   const memo = memoExtraction.get(url);
@@ -169,7 +179,7 @@ async function extraireArticleSansMemo(url: string, delaiMs: number): Promise<Re
     const utile = texte.length >= MIN_CHARS_UTILES;
     // Paywall : marqueur explicite, ou texte tronqué sur un domaine à paywall dur.
     const paywall = (paywallMarque && texte.length < 2500) || (!utile && estPaywallDur(url));
-    return { texte: paywall && !utile ? "" : texte, paywall, statut: res.status };
+    return { texte: paywall && !utile ? "" : texte, paywall, statut: res.status, datePublication: extraireDatePublication(html) };
   } catch (e: any) {
     return { texte: "", paywall: false, statut: 0, raison: e?.name === "TimeoutError" ? "délai dépassé" : "réseau" };
   }
@@ -277,6 +287,13 @@ export async function enrichirAvecTexteIntegral(
   const lus = await enParallele(candidats, opts.concurrence ?? 6, async (a) => ({ a, r: await extraireArticle(a.originalUrl!) }));
   const complets = lus.filter((x) => x.r.texte.length >= MIN_CHARS_UTILES).map((x) => ({ a: x.a, texte: x.r.texte }));
   for (const x of lus) if (x.r.paywall) stats.paywall++;
+  // Flux sans date (Le Parisien) : on reprend celle que la page de l'article déclare.
+  for (const x of lus) {
+    if (x.a.dateInconnue && x.r.datePublication) {
+      x.a.createdAt = x.r.datePublication;
+      x.a.dateInconnue = false;
+    }
+  }
 
   const ouverts = complets.filter((c) => estSourceOuverte(c.a.originalUrl!));
 
@@ -324,7 +341,7 @@ export async function enrichirAvecTexteIntegral(
       mainSource: {
         name: source.source,
         url: source.originalUrl,
-        date: new Date(principal.a.createdAt || source.createdAt || Date.now()).toISOString(),
+        date: principal.a.dateInconnue ? undefined : new Date(principal.a.createdAt || source.createdAt || Date.now()).toISOString(),
       },
       contextFacts: contexte,
       mergedFrom: autres.map((o) => ({ name: (o.bascule || o.a).source, url: (o.bascule || o.a).originalUrl })),
