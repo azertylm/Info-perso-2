@@ -113,6 +113,8 @@ export interface NewsArticle {
   isCustomGenerated?: boolean;
   isSerendipitous?: boolean;
   isLive?: boolean;
+  /** Fiche de secours publiée avec le site (public/data/articles-20.json) : jamais une actualité. */
+  isSecours?: boolean;
   __isDeepEnriched?: boolean;
   rawRssLink?: string;
 

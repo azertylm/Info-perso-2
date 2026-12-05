@@ -1,3 +1,4 @@
+import { lireArticles } from "./stockageArticles";
 import { NewsArticle } from "../types";
 
 /**
@@ -189,14 +190,8 @@ export function getSharedArticleFromUrl(existingArticles: NewsArticle[] = []): N
 
         // Also check localStorage
         try {
-          const savedStr = localStorage.getItem("infoperso_articles");
-          if (savedStr) {
-            const savedList = JSON.parse(savedStr);
-            if (Array.isArray(savedList)) {
-              const fromStorage = savedList.find((a: any) => a.id === articleId);
-              if (fromStorage) return fromStorage;
-            }
-          }
+          const fromStorage = lireArticles().find((a) => a.id === articleId);
+          if (fromStorage) return fromStorage;
         } catch {}
       }
     }
