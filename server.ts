@@ -2420,7 +2420,7 @@ app.get("/api/rss/live", async (req, res) => {
     let collecte: any = null;
     if (req.query.fulltext !== "0") {
       try {
-        const enrichi = await enrichirAvecTexteIntegral(finalFeed, { max: 36 });
+        const enrichi = await enrichirAvecTexteIntegral(finalFeed, { max: 72 });
         collecte = enrichi.stats;
         if (enrichi.articles.length >= 6) {
           enrichi.articles.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));

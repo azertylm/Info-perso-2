@@ -1,3 +1,4 @@
+import { effacerArticles, enregistrerArticles } from "./lib/stockageArticles";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Heart,
@@ -975,7 +976,7 @@ export default function App() {
     }
     
     if (startFresh) {
-      localStorage.removeItem("infoperso_articles");
+      effacerArticles();
       triggerToast("🗑️ Flux d'articles réinitialisé à l'état neutre !");
       setTimeout(() => window.location.reload(), 800);
     } else {
@@ -1549,7 +1550,7 @@ export default function App() {
                       localStorage.setItem("infoperso_display_mode", imported.displayMode);
                     }
                     if (imported.articles) {
-                      localStorage.setItem("infoperso_articles", JSON.stringify(imported.articles));
+                      enregistrerArticles(imported.articles);
                     }
                     setOnboardingCompleted(true);
                     localStorage.setItem("infoperso_onboarding_completed", "true");

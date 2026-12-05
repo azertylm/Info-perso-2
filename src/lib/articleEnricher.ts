@@ -1628,7 +1628,8 @@ export function getArticleRelativeTime(art: NewsArticle | null | undefined): str
  * Guarantees that any article in InfoPerso is richly documented and 100% free of canned phrases
  */
 export function ensureArticleDeepData(article: NewsArticle): NewsArticle {
-  if (!article) return article;
+  // Les fiches de secours sont affichées telles quelles : rien n'est synthétisé par-dessus.
+  if (!article || article.isSecours) return article;
 
   // Ultra-fast path: only if already enriched AND free of any old canned boilerplate phrases
   if (

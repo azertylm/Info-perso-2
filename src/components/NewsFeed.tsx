@@ -123,6 +123,7 @@ import { FoldableBar } from "./FoldableBar";
 import { FlexTabletopDeck } from "./FlexTabletopDeck";
 import { formatBionicText, calculateReadingTimeMinutes } from "../lib/bionicReader";
 import { saveArticlesOffline, loadArticlesOffline, useNetworkStatus } from "../lib/offlineManager";
+import { lireArticles, enregistrerArticles, effacerArticles, fusionnerArticles, completerAvecSecours, chargerSecours } from "../lib/stockageArticles";
 import { DailyPodcastModal } from "./DailyPodcastModal";
 import { RssOpmlManagerModal } from "./RssOpmlManagerModal";
 import { NuancePerspectiveModal } from "./NuancePerspectiveModal";
@@ -670,81 +671,12 @@ interface NewsFeedProps {
 }
 
 /**
- * Sauvegarde résiliente du flux d'articles dans le localStorage avec gestion automatique
- * et élégante des quotas de stockage du navigateur (QuotaExceededError).
+ * Sauvegarde du flux sur l'appareil : dédoublonne puis fusionne avec ce qui est déjà
+ * enregistré (voir src/lib/stockageArticles.ts). Rien n'est jamais effacé ici.
  */
 export function safeSaveArticles(articles: NewsArticle[]): void {
   if (!articles || !Array.isArray(articles) || articles.length === 0) return;
-  const cleanArticles = deduplicateArticlesList(articles);
-
-  // 1. Tenter la sauvegarde directe du flux complet
-  try {
-    localStorage.setItem("infoperso_articles", JSON.stringify(cleanArticles));
-    return;
-  } catch (err: unknown) {
-    // Si quota dépassé, passer aux paliers d'élagage sans émettre d'erreur bloquante
-    const isQuotaError =
-      (err instanceof DOMException &&
-        (err.name === "QuotaExceededError" ||
-         err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
-         err.code === 22 ||
-         err.code === 1014)) ||
-      (typeof err === "object" && err !== null && "name" in err && (err as { name: string }).name === "QuotaExceededError");
-
-    if (!isQuotaError) {
-      return;
-    }
-  }
-
-  // 2. Nettoyer les clés temporaires/non-critiques pour libérer de l'espace
-  try {
-    const keysToClean = [
-      "infoperso_semantic_trail",
-      "infoperso_last_live_refresh"
-    ];
-    for (const key of keysToClean) {
-      try { localStorage.removeItem(key); } catch {}
-    }
-  } catch {}
-
-  // 3. Palier 1 : Sauvegarder les 40 articles les plus récents
-  try {
-    const top40 = articles.slice(0, 40);
-    localStorage.setItem("infoperso_articles", JSON.stringify(top40));
-    return;
-  } catch {}
-
-  // 4. Palier 2 : Sauvegarder les 25 articles les plus récents
-  try {
-    const top25 = articles.slice(0, 25);
-    localStorage.setItem("infoperso_articles", JSON.stringify(top25));
-    return;
-  } catch {}
-
-  // 5. Palier 3 : Sauvegarde allégée des 20 articles essentiels (texte plafonné à 2500 caractères)
-  try {
-    const lightweight20 = articles.slice(0, 20).map((a) => ({
-      id: a.id,
-      title: a.title,
-      summary: a.summary,
-      time: a.time,
-      category: a.category,
-      source: a.source,
-      tags: a.tags?.slice(0, 5),
-      score: a.score,
-      createdAt: a.createdAt,
-      isCustomGenerated: a.isCustomGenerated,
-      featured: a.featured,
-      score_bruit: a.score_bruit,
-      content: a.content ? (a.content.length > 2500 ? a.content.slice(0, 2500) + "..." : a.content) : a.summary
-    }));
-    localStorage.setItem("infoperso_articles", JSON.stringify(lightweight20));
-  } catch {
-    // Si le quota du domaine est saturé par d'autres données, vider la clé d'articles pour restaurer l'accès
-    try {
-      localStorage.removeItem("infoperso_articles");
-    } catch {}
-  }
+  enregistrerArticles(deduplicateArticlesList(articles));
 }
 
 export default function NewsFeed({
@@ -1144,11 +1076,10 @@ export default function NewsFeed({
 
   const [articles, setArticles] = useState<NewsArticle[]>(() => {
     try {
-      const saved = localStorage.getItem("infoperso_articles");
       let list: NewsArticle[] = [];
-      if (saved) {
-        const parsed = JSON.parse(saved) as NewsArticle[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
+      {
+        const parsed = lireArticles();
+        if (parsed.length > 0) {
           const seenIds = new Set<number>();
           let idCounter = 200;
           let hasSeenEnfantsInSaved = false;
@@ -1299,6 +1230,17 @@ export default function NewsFeed({
     safeSaveArticles(articles);
   }, [articles]);
 
+  // Moins de 20 articles (première visite, flux court) : on complète avec les fiches publiées avec le site.
+  const [fichesSecours, setFichesSecours] = useState<NewsArticle[]>([]);
+  useEffect(() => {
+    let annule = false;
+    chargerSecours().then((lot) => { if (!annule) setFichesSecours(lot); });
+    return () => { annule = true; };
+  }, []);
+  useEffect(() => {
+    setArticles((prev) => completerAvecSecours(prev, fichesSecours, savedIds, (l) => deduplicateArticlesList(l).length));
+  }, [articles, fichesSecours, savedIds]);
+
   const [isBulkGenerating, setIsBulkGenerating] = useState(false);
   const [showExportDropdown, setShowExportDropdown] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -1411,15 +1353,18 @@ export default function NewsFeed({
   };
 
   const handleResetToBaseline = () => {
+    if (!window.confirm("Effacer tous les articles enregistrés sur cet appareil et repartir de zéro ?")) return;
     const freshBaseline = INITIAL_ARTICLES.map((art, idx) => ({
       ...art,
       id: Date.now() + 500 + idx,
       createdAt: Date.now() - idx * 45 * 60 * 1000
     }));
+    effacerArticles();
     setArticles(freshBaseline);
-    localStorage.removeItem("infoperso_articles");
     localStorage.removeItem("infoperso_last_updated");
-    onNotify("🔄 Flux réinitialisé aux 20 articles vérifiés de l'application !");
+    localStorage.removeItem("infoperso_last_live_refresh");
+    onNotify("🔄 Flux réinitialisé.");
+    void handleFetchLiveRss(true, false);
   };
 
   const handleBulkGenerateIAArticles = async (isAutoRefresh: boolean = false) => {
@@ -2597,11 +2542,11 @@ Formatte avec des sauts de ligne clairs, des émoticônes utiles et un ton direc
         const incoming = res.data.articles;
         setLiveRssCount(incoming.length);
 
-        // 1. Extraire les 20 dépêches les plus récentes et leur garantir la priorité absolue en tête
+        // 1. Prendre toutes les dépêches reçues (aucune coupe) et les placer en tête
         const top20New: NewsArticle[] = [];
         const seenNewTitles = new Set<string>();
 
-        for (let i = 0; i < incoming.length && top20New.length < 20; i++) {
+        for (let i = 0; i < incoming.length; i++) {
           const item = incoming[i];
           const cleanTitle = item.title.trim().toLowerCase().slice(0, 35);
           if (!seenNewTitles.has(cleanTitle)) {
@@ -2632,7 +2577,11 @@ Formatte avec des sauts de ligne clairs, des émoticônes utiles et un ton direc
               .filter((a) => !top20Ids.has(a.id) && !top20Titles.has(a.title.trim().toLowerCase().slice(0, 35)))
               .map((a) => ({ ...a, featured: false, isNewTop20: false, isLatestGeneration: false }));
 
-            const fullFeed = deduplicateArticlesList([...top20New, ...cleanedPrev]);
+            const enrichis = top20New.map((n) => {
+              const ancien = prev.find((a) => a.id === n.id);
+              return ancien ? { ...ancien, ...n } : n;
+            });
+            const fullFeed = deduplicateArticlesList([...enrichis, ...cleanedPrev]);
             try {
               safeSaveArticles(fullFeed);
               localStorage.setItem("infoperso_last_live_refresh", nowTime.toString());
@@ -2644,7 +2593,7 @@ Formatte avec des sauts de ligne clairs, des émoticônes utiles et un ton direc
           setLastLiveRefreshTime(nowTime);
 
           if (showToast) {
-            onNotify(`⚡ 20 nouvelles dépêches d'actualité en direct rechargées en tête de fil !`);
+            onNotify(`⚡ ${top20New.length} dépêches d'actualité en direct rechargées en tête de fil !`);
           }
         }
       }
@@ -3954,16 +3903,9 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
     } catch {}
     if (onClearFilters) onClearFilters();
 
-    // Ensure all 20 baseline articles are present and valid
-    if (!articles || articles.length < 20) {
-      const freshBaseline = INITIAL_ARTICLES.map((art, idx) => ({
-        ...art,
-        id: Date.now() + 500 + idx,
-        createdAt: Date.now() - idx * 45 * 60 * 1000
-      }));
-      setArticles(freshBaseline);
-    }
-    onNotify("📰 Flux complet réaffiché : les 20 articles sont de retour !");
+    // On rajoute ce qui est enregistré sur l'appareil, sans jamais remplacer la liste affichée.
+    setArticles((prev) => deduplicateArticlesList(fusionnerArticles(prev, lireArticles().filter((a) => !ANCIENS_IDS_EXEMPLES.has(a.id) && !isHallucinatedOrCorrupted(a)))));
+    onNotify("📰 Filtres retirés : tout le fil est réaffiché.");
   };
 
   const handleClearAllFilters = () => {
@@ -4325,16 +4267,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
         });
         setArticles((prev) => prev.map((a) => (a.id === article.id ? clarified : a)));
         setSelectedArticle(clarified);
-        try {
-          const currentSaved = localStorage.getItem("infoperso_articles");
-          if (currentSaved) {
-            const parsedSaved = JSON.parse(currentSaved);
-            if (Array.isArray(parsedSaved)) {
-              const updated = parsedSaved.map((a: any) => (a.id === article.id ? clarified : a));
-              safeSaveArticles(updated);
-            }
-          }
-        } catch {}
+        enregistrerArticles([clarified]);
         setIsClarifyingArticle(false);
         onNotify("✨ Dossier Meta Muse enrichi avec succès (chiffres clés, analyse stratégique & synthèse) !");
         return;
@@ -4358,16 +4291,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
       }));
       setArticles((prev) => prev.map((a) => (a.id === article.id ? clarified : a)));
       setSelectedArticle(clarified);
-      try {
-        const currentSaved = localStorage.getItem("infoperso_articles");
-        if (currentSaved) {
-          const parsed = JSON.parse(currentSaved);
-          if (Array.isArray(parsed)) {
-            const updated = parsed.map((a: any) => (a.id === article.id ? clarified : a));
-            safeSaveArticles(updated);
-          }
-        }
-      } catch {}
+      enregistrerArticles([clarified]);
       setIsClarifyingArticle(false);
       onNotify("✨ Article clarifié : Warner Bros. Discovery et la plateforme Max explicitement nommées avec tarifs et catalogue !");
       return;
@@ -4453,16 +4377,7 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
           }));
           setArticles((prev) => prev.map((a) => (a.id === article.id ? clarified : a)));
           setSelectedArticle(clarified);
-          try {
-            const currentSaved = localStorage.getItem("infoperso_articles");
-            if (currentSaved) {
-              const parsedSaved = JSON.parse(currentSaved);
-              if (Array.isArray(parsedSaved)) {
-                const updated = parsedSaved.map((a: any) => (a.id === article.id ? clarified : a));
-                safeSaveArticles(updated);
-              }
-            }
-          } catch {}
+          enregistrerArticles([clarified]);
           onNotify("✨ Article clarifié et enrichi avec succès avec les acteurs et chiffres réels !");
         } else {
           onNotify("⚠️ Format de réponse IA inattendu.");

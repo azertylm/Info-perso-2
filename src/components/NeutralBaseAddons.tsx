@@ -1,3 +1,4 @@
+import { lireArticles } from "../lib/stockageArticles";
 import React, { useState, useEffect } from "react";
 import { 
   Sparkles, 
@@ -256,7 +257,7 @@ export function RemixSynchronizer({ language, onImport, onNotify }: RemixSynchro
       const customTitle = localStorage.getItem("infoperso_custom_title") || "";
       const customCategories = localStorage.getItem("infoperso_custom_categories") || "[]";
       const displayMode = localStorage.getItem("infoperso_display_mode") || "pro";
-      const articles = localStorage.getItem("infoperso_articles") || "[]";
+      const articles = lireArticles();
 
       const configDump = {
         appletId: "6460251e-2c41-48e7-b31f-a9a6ce5053f8",
@@ -265,7 +266,7 @@ export function RemixSynchronizer({ language, onImport, onNotify }: RemixSynchro
         customCategories: JSON.parse(customCategories),
         keys: JSON.parse(keys),
         displayMode,
-        articles: JSON.parse(articles)
+        articles
       };
 
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(configDump, null, 2));
