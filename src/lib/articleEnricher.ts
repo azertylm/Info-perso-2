@@ -1573,6 +1573,7 @@ export function formatArticleWithMood(article: NewsArticle | null | undefined, m
  */
 export function formatArticleDateTime(art: NewsArticle | null | undefined): string {
   if (!art) return "";
+  if (art.dateInconnue) return DATE_NON_COMMUNIQUEE;
   let ts = art.createdAt;
   if (!ts && typeof art.id === "number" && art.id > 1000000000000) {
     ts = art.id;
@@ -1599,11 +1600,26 @@ export function formatArticleDateTime(art: NewsArticle | null | undefined): stri
   return `${dateStr} à ${timeStr}`;
 }
 
+export const DATE_NON_COMMUNIQUEE = "Date non communiquée";
+
+/**
+ * Remet à une dépêche sa vraie date de publication (mainSource.date, sinon createdAt).
+ * Rien n'est inventé : sans date connue, l'article est marqué « Date non communiquée ».
+ * Répare aussi les articles déjà enregistrés, dont createdAt avait été remplacé mais pas mainSource.date.
+ */
+export function avecDatePublication(article: NewsArticle): NewsArticle {
+  const source = Date.parse(article.mainSource?.date || "");
+  const date = source > 0 ? source : article.createdAt;
+  if (article.dateInconnue || !date) return { ...article, dateInconnue: true, time: DATE_NON_COMMUNIQUEE };
+  const datee = { ...article, createdAt: date, dateInconnue: false };
+  return { ...datee, time: formatArticleDateTime(datee) };
+}
+
 /**
  * Friendly French dynamic relative time
  */
 export function getArticleRelativeTime(art: NewsArticle | null | undefined): string {
-  if (!art) return "";
+  if (!art || art.dateInconnue) return "";
   let ts = art.createdAt;
   if (!ts && typeof art.id === "number" && art.id > 1000000000000) {
     ts = art.id;

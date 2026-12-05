@@ -8,7 +8,7 @@ import { test } from "node:test";
 import {
   CLE_ANCIENNE, CLE_ARTICLES, completerAvecSecours, effacerArticles, enregistrerArticles, lireArticles,
 } from "../src/lib/stockageArticles.ts";
-import { deduplicateArticlesList, ensureArticleDeepData } from "../src/lib/articleEnricher.ts";
+import { avecDatePublication, deduplicateArticlesList, ensureArticleDeepData, formatArticleDateTime, getArticleRelativeTime } from "../src/lib/articleEnricher.ts";
 
 let quota = Infinity;
 const memoire = new Map();
@@ -104,6 +104,24 @@ test("navigateur saturé : la version déjà enregistrée reste intacte", () => 
   quota = 10;
   enregistrerArticles(reels(5, 200));
   assert.equal(localStorage.getItem(CLE_ARTICLES), avant);
+});
+
+test("dépêches : la vraie date de publication, jamais une heure inventée", () => {
+  const publie = Date.parse("2026-03-02T08:15:00Z");
+  const remplacee = reel(1, { createdAt: Date.now(), time: "À l'instant", mainSource: { name: "Source", date: new Date(publie).toISOString() } });
+  const corrigee = avecDatePublication(remplacee);
+  assert.equal(corrigee.createdAt, publie);
+  assert.equal(corrigee.time, formatArticleDateTime(corrigee));
+  assert.equal(avecDatePublication(reel(2, { createdAt: publie })).createdAt, publie);
+  const sansDate = avecDatePublication(reel(3, { dateInconnue: true }));
+  assert.equal(sansDate.time, "Date non communiquée");
+  assert.equal(formatArticleDateTime(sansDate), "Date non communiquée");
+  assert.equal(getArticleRelativeTime(sansDate), "");
+  vider();
+  enregistrerArticles(reels(25));
+  enregistrerArticles([corrigee]);
+  assert.equal(lireArticles().length, 25);
+  assert.equal(lireArticles().find((a) => a.id === corrigee.id).createdAt, publie);
 });
 
 test("seul l'effacement demandé vide la liste", () => {

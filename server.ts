@@ -2245,8 +2245,9 @@ app.get("/api/rss/live", async (req, res) => {
               pubDateMs = parsed > now + 60000 ? now : parsed;
             }
           }
-          if (!pubDateMs) {
-            pubDateMs = now - 3600000; // 1 hour ago fallback if missing so it does not overtake real news
+          const dateInconnue = !pubDateMs;
+          if (dateInconnue) {
+            pubDateMs = now - 3600000; // sert seulement au classement : jamais affiché comme date
           }
 
           // Extract image if available
@@ -2296,7 +2297,8 @@ app.get("/api/rss/live", async (req, res) => {
               imageUrl: imageUrl || undefined,
               originalUrl: link,
               isLive: true,
-              createdAt: pubDateMs
+              createdAt: pubDateMs,
+              dateInconnue
             });
           }
         }
@@ -2435,6 +2437,10 @@ app.get("/api/rss/live", async (req, res) => {
       } catch (e: any) {
         console.warn("[Collecte] Extraction du texte intégral indisponible :", e?.message || e);
       }
+    }
+
+    for (const item of feedFinal) {
+      item.time = item.dateInconnue ? "Date non communiquée" : formatRelativeTime(new Date(item.createdAt).toISOString());
     }
 
     liveRssCache = {

@@ -105,6 +105,7 @@ import {
   ensureArticleDeepData,
   cleanArticleContent,
   formatArticleDateTime,
+  avecDatePublication,
   getArticleRelativeTime,
   deduplicateArticlesList,
   getArticleHumanTone,
@@ -1158,6 +1159,10 @@ export default function NewsFeed({
                   ...art,
                   content: art.content.replace("Jean-Philippe Sion", "Stéphan Rossignol")
                 };
+              }
+              // Dépêches : la date de publication enregistrée avec la source fait foi
+              if (art.isLive && art.mainSource?.date) {
+                art = avecDatePublication(art);
               }
               return upgradeVagueArticleIfKnown(art);
             });
@@ -2555,12 +2560,10 @@ Formatte avec des sauts de ligne clairs, des émoticônes utiles et un ton direc
               ? item.id
               : nowTime + i + 1000;
             top20New.push(ensureArticleDeepData(sanitizeArticleTemporalConsistency({
-              ...item,
+              ...avecDatePublication(item),
               id: safeId,
               isNewTop20: true,
               isLatestGeneration: true,
-              createdAt: nowTime - (i * 60000), // Échelonnement chronologique descendant
-              time: i === 0 ? "À l'instant" : `il y a ${i * 2 + 1} min`,
               featured: i < 3,
               tags: Array.from(new Set(["Direct Live", "Nouveau", ...(item.tags || [])]))
             })));
@@ -2632,7 +2635,7 @@ Formatte avec des sauts de ligne clairs, des émoticônes utiles et un ton direc
             }
             if (!existingIds.has(safeId)) {
               existingIds.add(safeId);
-              fresh.push(ensureArticleDeepData(sanitizeArticleTemporalConsistency({ ...item, id: safeId })));
+              fresh.push(ensureArticleDeepData(sanitizeArticleTemporalConsistency({ ...avecDatePublication(item), id: safeId })));
             }
           }
           return [...fresh, ...prev];
@@ -6047,11 +6050,11 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                                 isFun ? "text-black font-black" :
                                 "text-slate-400 font-sans"
                               }`}
-                              title={`Date et heure de création : ${formatArticleDateTime(art)}`}
+                              title={`Date et heure de ${art.isLive ? "publication" : "création"} : ${formatArticleDateTime(art)}`}
                             >
                               <Clock className={`w-3 h-3 shrink-0 ${isCyber ? "text-[#00ffcc]" : isFun ? "text-black" : "text-cyan-400/80"}`} />
                               <span className="font-semibold text-slate-300 dark:text-slate-200">{formatArticleDateTime(art)}</span>
-                              <span className="text-[9px] opacity-75 font-mono">({getArticleRelativeTime(art)})</span>
+                              {!art.dateInconnue && <span className="text-[9px] opacity-75 font-mono">({getArticleRelativeTime(art)})</span>}
                             </div>
                           </div>
                         </div>
@@ -6438,11 +6441,11 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                                 isFun ? "text-black font-black" :
                                 "text-slate-400 font-sans"
                               }`}
-                              title={`Date et heure de création : ${formatArticleDateTime(art)}`}
+                              title={`Date et heure de ${art.isLive ? "publication" : "création"} : ${formatArticleDateTime(art)}`}
                             >
                               <Clock className={`w-3 h-3 shrink-0 ${isCyber ? "text-[#00ffcc]" : isFun ? "text-black" : "text-cyan-400/80"}`} />
                               <span className="font-semibold text-slate-300 dark:text-slate-200">{formatArticleDateTime(art)}</span>
-                              <span className="text-[9px] opacity-75 font-mono">({getArticleRelativeTime(art)})</span>
+                              {!art.dateInconnue && <span className="text-[9px] opacity-75 font-mono">({getArticleRelativeTime(art)})</span>}
                             </div>
                           </div>
                         </div>
@@ -6816,8 +6819,8 @@ RÉPONDS STRICTEMENT AU FORMAT JSON avec ces clés :
                     </span>
                     <span className="text-[10px] sm:text-[11px] text-zinc-600 dark:text-zinc-400 font-sans flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-900 px-2 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-800">
                       <Clock className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
-                      <span>Créé le <strong className="text-zinc-900 dark:text-zinc-100">{formatArticleDateTime(selectedArticle)}</strong></span>
-                      <span className="text-[9px] opacity-75 font-mono">({getArticleRelativeTime(selectedArticle)})</span>
+                      <span>{selectedArticle.dateInconnue ? "" : selectedArticle.isLive ? "Publié le " : "Créé le "}<strong className="text-zinc-900 dark:text-zinc-100">{formatArticleDateTime(selectedArticle)}</strong></span>
+                      {!selectedArticle.dateInconnue && <span className="text-[9px] opacity-75 font-mono">({getArticleRelativeTime(selectedArticle)})</span>}
                     </span>
                   </div>
 
